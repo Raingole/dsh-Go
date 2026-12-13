@@ -51,10 +51,7 @@ jobs:
                   google()
                   gradlePluginPortal()
               }
-          }
-          beforeProject { project ->
-              project.buildscript.repositories.maven { url = centralMirror }
-              project.repositories.maven { url = centralMirror }
+              settings.dependencyResolutionManagement.repositories.maven { url = centralMirror }
           }
           EOF
 
