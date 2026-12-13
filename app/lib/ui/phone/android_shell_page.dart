@@ -14,6 +14,7 @@ import '../common/risk_notice.dart';
 import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
 import 'phone_widgets.dart';
+import 'dnd_mode_page.dart';
 
 String androidShellErrorText(L10n l10n, String code) => switch (code) {
   'rootUnavailable' => l10n.androidShellRootUnavailable,
@@ -179,6 +180,7 @@ class _AndroidShellPageState extends ConsumerState<AndroidShellPage> {
     final timeout = _status.limits['maxTimeoutMs'];
     final output = _status.limits['maxOutputBytes'];
     final root = _status.backend == AndroidShellBackend.root;
+    final bg = phone.status.background;
     final shizuku = _status.backend == AndroidShellBackend.shizuku;
     final authorize = ListPageRow(
       key: const ValueKey('android-shell-authorize'),
@@ -305,6 +307,31 @@ class _AndroidShellPageState extends ConsumerState<AndroidShellPage> {
             ),
           ],
         ),
+        if (root && bg.supportedModes.contains(PhonePrivilegedMode.root)) ...[
+          ListPageCard(
+            margin: _margin,
+            children: [
+              ListPageRow(
+                icon: AppIcons.dndMode,
+                title: l10n.androidShellRootScreen,
+                subtitle: bg.root.starting
+                    ? l10n.phoneDndRootWaiting
+                    : bg.effectiveMode == PhonePrivilegedMode.root && bg.effectiveReady && bg.root.connected
+                    ? l10n.phoneDndConnected
+                    : l10n.phoneNotReadyYet,
+                onTap: canEnable
+                    ? () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute<void>(builder: (_) => const PhoneDndPage(showRoot: true)),
+                        );
+                        if (mounted) await ref.read(phoneProvider.notifier).refreshStatus();
+                      }
+                    : null,
+              ),
+            ],
+          ),
+          PhoneNote(text: l10n.androidShellRootScreenHint),
+        ],
         PhoneOptionsFold(
           key: const ValueKey('android-shell-details'),
           title: l10n.androidShellDetails,

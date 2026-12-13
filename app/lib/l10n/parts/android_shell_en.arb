@@ -2,6 +2,8 @@
   "androidShellTitle": "Android Shell",
   "androidShellEntryHint": "Separate system-command channel, off by default",
   "androidShellRoot": "Direct Root",
+  "androidShellRootScreen": "Root background display",
+  "androidShellRootScreenHint": "Enable Root separately in Do Not Disturb for screenshots, taps and swipes on the background display. The main screen still uses Accessibility. Stopping Android Shell leaves the background display running.",
   "androidShellRootConnect": "Authorize and connect Root",
   "androidShellRootHint": "Requires a rooted device. Connecting requests access from your Root manager. Each UID 0 command needs approval and sends output to the model. Reconnect manually after stopping. Revoke system access in your Root manager.",
   "androidShellRootUnavailable": "su is unavailable or blocked.",

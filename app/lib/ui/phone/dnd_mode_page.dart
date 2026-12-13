@@ -77,7 +77,8 @@ bool _shizukuInstalled(ShizukuStatus s) => s.provider == 'shizuku' || (s.appInst
 /// picks, authorizes, keeps or runs su on its own: not opening the page, not a
 /// status refresh, not the suggestion.
 class PhoneDndPage extends ConsumerStatefulWidget {
-  const PhoneDndPage({super.key});
+  const PhoneDndPage({super.key, this.showRoot = false});
+  final bool showRoot;
 
   @override
   ConsumerState<PhoneDndPage> createState() => _PhoneDndPageState();
@@ -98,6 +99,7 @@ class _PhoneDndPageState extends ConsumerState<PhoneDndPage> {
   @override
   void initState() {
     super.initState();
+    if (widget.showRoot) _open = PhonePrivilegedMode.root;
     _lifecycle = AppLifecycleListener(onResume: () => unawaited(_phone.refreshStatus()));
   }
 
@@ -261,6 +263,7 @@ class _PhoneDndPageState extends ConsumerState<PhoneDndPage> {
                 if (common.isNotEmpty) const Divider(indent: 16, endIndent: 16),
                 PhoneOptionsFold(
                   key: const ValueKey('phone-dnd-more-channels'),
+                  initiallyOpen: widget.showRoot,
                   title: l10n.phoneDndMoreChannels,
                   card: false,
                   children: [for (final mode in more) ..._channel(mode, bg, open)],
@@ -332,6 +335,7 @@ class _PhoneDndPageState extends ConsumerState<PhoneDndPage> {
         _cardGap,
         PhoneOptionsFold(
           key: const ValueKey('phone-dnd-channels'),
+          initiallyOpen: widget.showRoot && using != PhonePrivilegedMode.root,
           title: l10n.phoneDndChangeChannel,
           children: [
             if (choices != null) ...[_cardGap, choices],

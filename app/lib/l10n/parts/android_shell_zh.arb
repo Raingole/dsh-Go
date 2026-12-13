@@ -2,6 +2,8 @@
   "androidShellTitle": "Android Shell",
   "androidShellEntryHint": "独立的系统命令通道，默认关闭",
   "androidShellRoot": "直接 Root",
+  "androidShellRootScreen": "Root 后台屏幕",
+  "androidShellRootScreenHint": "在不打扰模式中单独启用 Root，供后台屏幕截图、点击和滑动。主屏仍使用无障碍。停止 Android Shell 不会停止后台屏幕。",
   "androidShellRootConnect": "授权并连接 Root",
   "androidShellRootHint": "仅适用于已 Root 的设备。连接时向 Root 管理器申请权限。UID 0 命令逐条确认，输出会发送给模型。停止后需手动重连。要撤销系统授权，请在 Root 管理器中撤销本应用权限。",
   "androidShellRootUnavailable": "未找到可用的 su，或系统禁止启动。",
