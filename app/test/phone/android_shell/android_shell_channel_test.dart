@@ -36,7 +36,7 @@ void main() {
       {},
       {...shellStatus(), 'v': 2},
       {...shellStatus(), 'v': 1.0},
-      {...shellStatus(), 'backend': 'root'},
+      {...shellStatus(), 'backend': 'unknown'},
       {...shellStatus(), 'enabled': 1},
       {...shellStatus(), 'ready': 'yes'},
     ]) {
@@ -46,6 +46,15 @@ void main() {
       expect(status.ready, isFalse);
       expect(status.uid, isNull);
       expect(status.reasonCode, isNotNull);
+    }
+  });
+
+  test('direct Root requires verified UID zero when ready', () {
+    final value = shellStatus(enabled: true, backend: 'root', ready: true, uid: 0, reasonCode: null);
+    expect(AndroidShellStatus.fromMap(value).backend, AndroidShellBackend.root);
+    expect(AndroidShellStatus.fromMap(value).ready, isTrue);
+    for (final uid in <Object?>[null, '0', 2000, -1]) {
+      expect(AndroidShellStatus.fromMap({...value, 'uid': uid}).ready, isFalse);
     }
   });
 

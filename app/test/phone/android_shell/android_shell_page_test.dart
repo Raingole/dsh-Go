@@ -91,6 +91,17 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Root requires explicit connection and never offers ADB pairing', (tester) async {
+    final native = await _pump(
+      tester,
+      native: ShellNative(status: shellStatus(enabled: true, backend: 'root', reasonCode: 'notConnected')),
+    );
+    expect(find.text(appL10n.androidShellRootConnect), findsOneWidget);
+    expect(find.byKey(const ValueKey('android-shell-pair')), findsNothing);
+    expect(find.byKey(const ValueKey('android-shell-authorize')), findsNothing);
+    expect(native.calls.map((call) => call.method), ['androidShellStatus']);
+  });
+
   testWidgets('only the needed authorization or connection step is shown', (tester) async {
     final native = await _pump(tester);
     expect(find.byKey(const ValueKey('android-shell-authorize')), findsOneWidget);

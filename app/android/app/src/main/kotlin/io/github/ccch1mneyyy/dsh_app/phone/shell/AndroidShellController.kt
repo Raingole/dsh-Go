@@ -12,11 +12,12 @@ class AndroidShellController(context: Context, private val onChanged: () -> Unit
     private val preferences = this.context.getSharedPreferences("android-shell-v1", Context.MODE_PRIVATE)
     private val guard = Any()
     private var enabled = preferences.getBoolean("enabled", false)
-    private var backend = preferences.getString("backend", "shizuku").takeIf { it == "adb" || it == "shizuku" } ?: "shizuku"
+    private var backend = preferences.getString("backend", "shizuku").takeIf { it == "root" || it == "adb" || it == "shizuku" } ?: "shizuku"
     private var generation = 0L
     private var setupBusy = false
     private var active: Lease? = null
     @Volatile private var readyLink: ShellLink? = null
+    private val root = ShellRootBackend(this.context)
     private val adb = ShellAdbBackend(this.context, onChanged)
     private val shizuku = ShellShizukuBackend(this.context, onChanged)
 
@@ -53,7 +54,7 @@ class AndroidShellController(context: Context, private val onChanged: () -> Unit
     }
 
     fun configure(enabled: Boolean, backend: String): Map<String, Any?> {
-        if (backend != "shizuku" && backend != "adb") return mapOf("ok" to false, "errorCode" to "invalidArguments")
+        if (backend != "root" && backend != "shizuku" && backend != "adb") return mapOf("ok" to false, "errorCode" to "invalidArguments")
         val changed = synchronized(guard) {
             if (this.enabled == enabled && this.backend == backend) false else {
                 this.enabled = enabled; this.backend = backend; ++generation
@@ -63,7 +64,7 @@ class AndroidShellController(context: Context, private val onChanged: () -> Unit
                 true
             }
         }
-        if (changed) { adb.disconnect(); shizuku.disconnect(); onChanged() }
+        if (changed) { adb.disconnect(); shizuku.disconnect(); root.disconnect(); onChanged() }
         return status() + mapOf("ok" to true, "errorCode" to null)
     }
 
@@ -88,7 +89,8 @@ class AndroidShellController(context: Context, private val onChanged: () -> Unit
         }
         val wanted = { synchronized(guard) { enabled && generation == selection.first && backend == selection.second } }
         return try {
-            val connection = connection(selection.second, port, wanted)
+            val connection = if (selection.second == "root") root.connect(wanted)
+                else connection(selection.second, port, wanted)
             val link = connection.link ?: return mapOf("ok" to false, "errorCode" to connection.errorCode)
             if (!wanted()) { link.close(); return mapOf("ok" to false, "errorCode" to "cancelled") }
             readyLink = link
@@ -167,14 +169,23 @@ class AndroidShellController(context: Context, private val onChanged: () -> Unit
         values + mapOf("backend" to lease.backend, "uid" to lease.link?.uid?.takeIf { it >= 0 })
 
     private fun connection(backend: String, port: Int?, wanted: () -> Boolean): ShellConnection =
-        if (backend == "adb") adb.connect(port, wanted) else shizuku.connect(wanted)
+        when (backend) {
+            "root" -> root.current()
+            "adb" -> adb.connect(port, wanted)
+            "shizuku" -> shizuku.connect(wanted)
+            else -> ShellConnection(errorCode = "invalidArguments")
+        }
 
     fun cancel(ownerId: Long) {
         val lease = synchronized(guard) {
             active?.takeIf { it.ownerId == ownerId }?.also { it.cancelled = true }
         } ?: return
         if (lease.link == null) {
-            if (lease.backend == "adb") adb.disconnect() else shizuku.disconnect()
+            when (lease.backend) {
+                "root" -> root.disconnect()
+                "adb" -> adb.disconnect()
+                "shizuku" -> shizuku.disconnect()
+            }
         } else cancelRemote(lease)
     }
 
@@ -185,7 +196,7 @@ class AndroidShellController(context: Context, private val onChanged: () -> Unit
             active?.also { it.cancelled = true }
         }
         if (lease != null) cancelRemote(lease)
-        adb.disconnect(); shizuku.disconnect(); onChanged()
+        adb.disconnect(); shizuku.disconnect(); root.disconnect(); onChanged()
     }
 
     private fun cancelRemote(lease: Lease) {
