@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
@@ -111,7 +112,7 @@ class _PluginsScreenState extends ConsumerState<PluginsScreen> {
     }
   }
 
-  Future<void> _importLocal(PluginHost host) async {
+  Future<void> _importLocal(PluginHost host, {bool bundledRemoteHost = false}) async {
     if (_importing) return;
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -128,19 +129,30 @@ class _PluginsScreenState extends ConsumerState<PluginsScreen> {
 
     setState(() => _importing = true);
     LocalPluginArchive? archive;
+    Directory? temporary;
     var keep = false;
     try {
-      final file = (await FilePicker.pickFiles()).firstOrNull;
-      if (file == null || !mounted) return;
+      final File source;
+      if (bundledRemoteHost) {
+        temporary = await Directory.systemTemp.createTemp('dsh-remote-host-');
+        final data = await rootBundle.load('assets/community/dsh-remote-host.tgz');
+        source = File('${temporary.path}/dsh-remote-host.tgz');
+        await source.writeAsBytes(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+      } else {
+        final file = (await FilePicker.pickFiles()).firstOrNull;
+        if (file == null || !mounted) return;
+        if (!file.name.toLowerCase().endsWith('.tgz')) throw LocalPluginArchiveProblem.invalid;
+        final path = file.path;
+        if (path == null) throw const FileSystemException('Plugin archive unavailable');
+        source = File(path);
+      }
       if (!currentHost()) {
         messenger?.showBriefNotice(l10n.pluginsOperationHostChanged);
         return;
       }
-      final path = file.path;
-      if (!file.name.toLowerCase().endsWith('.tgz')) throw LocalPluginArchiveProblem.invalid;
       final guest = await GuestFs.local();
-      if (path == null || guest == null) throw const FileSystemException('Plugin archive unavailable');
-      final staged = await LocalPluginArchive.stage(File(path), guest);
+      if (guest == null) throw const FileSystemException('Plugin archive unavailable');
+      final staged = await LocalPluginArchive.stage(source, guest);
       archive = staged;
       if (!mounted) return;
       if (!currentHost()) {
@@ -184,6 +196,13 @@ class _PluginsScreenState extends ConsumerState<PluginsScreen> {
         });
       }
     } finally {
+      if (temporary != null) {
+        try {
+          await temporary.delete(recursive: true);
+        } on FileSystemException {
+          // A temporary copy is independent of the staged plugin archive.
+        }
+      }
       try {
         if (!keep) await archive?.discard();
       } on FileSystemException {
@@ -257,6 +276,13 @@ class _PluginsScreenState extends ConsumerState<PluginsScreen> {
                   label: Text(_importing ? l10n.pluginsInstalling : l10n.pluginsImportLocal),
                 ),
               ),
+            ),
+          ),
+        if (importHost != null && const bool.fromEnvironment('DSH_BUNDLED_REMOTE_HOST'))
+          SliverToBoxAdapter(
+            child: TextButton(
+              onPressed: _importing ? null : () => unawaited(_importLocal(importHost, bundledRemoteHost: true)),
+              child: const Text('DSH Remote Host'),
             ),
           ),
         switch (_tab) {

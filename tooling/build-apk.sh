@@ -145,6 +145,7 @@ for f in "${flavors[@]}"; do
   ((run)) && cmd+=("--dart-define=DSH_UPDATE_CHANNEL=run")
   ((beta)) && cmd+=("--dart-define-from-file=$beta_json")
   ((star_on)) && cmd+=("--dart-define-from-file=../tooling/star-prompt-on.json")
+  [[ -z ${DSH_REMOTE_HOST_ARCHIVE:-} ]] || cmd+=("--dart-define=DSH_BUNDLED_REMOTE_HOST=true")
   cmd+=("${extra[@]}")
   commands+=("$(printf '%q ' "${cmd[@]}")")
 done
@@ -203,7 +204,16 @@ drop_beta() { [[ -f $beta_json ]] && shred -u "$beta_json" 2>/dev/null || rm -f 
 pack_asset="$APP/assets/companion/whale-girl.zip" pack_held="$APP/build/.whale-girl.zip.held"
 pack_moved=0 # only this build's own move is put back, never one a killed build left
 put_back_pack() { ((!pack_moved)) || mv -f "$pack_held" "$pack_asset"; }
-trap 'drop_beta; stop_daemon; put_back_pack' EXIT
+remote_host_asset="$APP/assets/community/dsh-remote-host.tgz"
+remote_host_staged=0
+drop_remote_host() { if ((remote_host_staged)); then rm -f -- "$remote_host_asset"; fi; }
+trap 'drop_beta; stop_daemon; put_back_pack; drop_remote_host' EXIT
+if [[ -n ${DSH_REMOTE_HOST_ARCHIVE:-} ]]; then
+  [[ -s $DSH_REMOTE_HOST_ARCHIVE ]] || die "Remote Host archive is missing or empty: $DSH_REMOTE_HOST_ARCHIVE"
+  [[ ! -e $remote_host_asset ]] || die "Remote Host asset already exists: $remote_host_asset"
+  remote_host_staged=1
+  cp -- "$DSH_REMOTE_HOST_ARCHIVE" "$remote_host_asset"
+fi
 if ((no_companion)) && [[ -f $pack_asset ]]; then
   mkdir -p "$APP/build"
   mv -f "$pack_asset" "$pack_held"

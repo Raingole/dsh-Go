@@ -20,6 +20,7 @@ import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
@@ -47,6 +48,8 @@ class PhoneBridge(
     private val skillWork: (McpServer.Dispatch.Skills) -> (() -> String) = { request ->
         { McpServer.error(request.id, McpServer.METHOD_NOT_FOUND, "Skill service unavailable") }
     },
+    private val remoteCalculatorApproval: (String, Boolean, () -> Boolean) -> Decision =
+        { _, _, _ -> Decision.UNAVAILABLE },
 ) {
     class EndWork(val reply: String, val finish: () -> Unit)
     @Volatile private var running = false
@@ -58,6 +61,15 @@ class PhoneBridge(
     private val slots = Semaphore(MAX_CONNECTIONS)
 
     private val authed = AtomicInteger()
+    private val remoteCalculatorPending = Semaphore(1)
+    private var remoteCalculatorPeer: String? = null
+    @Volatile private var remoteCalculatorEpoch = 0L
+
+    @Synchronized
+    internal fun revokeRemoteCalculator() {
+        remoteCalculatorPeer = null
+        remoteCalculatorEpoch++
+    }
 
     /** Select one reply under the original deadline, then deliver on the call executor. */
     internal fun executeTool(work: PhoneCallWork, deliver: (String) -> Unit) {
@@ -128,6 +140,7 @@ class PhoneBridge(
         if (!running && local == null && tcp == null) return
         running = false
         endpoint = null
+        revokeRemoteCalculator()
         local?.let { s ->
             // close() alone doesn't wake accept() on every Android version: shut the fd down first.
             runCatching { Os.shutdown(s.fileDescriptor, OsConstants.SHUT_RDWR) }
@@ -216,6 +229,42 @@ class PhoneBridge(
                     authed.incrementAndGet()
                 }
                 timeout(0)
+                val remotePeer = (Json.parse(hello) as? Map<*, *>)?.get("remoteCalculatorPeer")
+                if (remotePeer != null) {
+                    if (remotePeer !is String || !remoteCalculatorPending.tryAcquire()) return@thread
+                    val alive = AtomicBoolean(true)
+                    val (epoch, approved) = synchronized(this@PhoneBridge) {
+                        remoteCalculatorEpoch to (remoteCalculatorPeer == remotePeer)
+                    }
+                    val requestCurrent = { alive.get() && current(token) && remoteCalculatorEpoch == epoch }
+                    calls.execute {
+                        try {
+                            val decision = remoteCalculatorApproval(remotePeer, approved, requestCurrent)
+                            val deliver = synchronized(this@PhoneBridge) {
+                                if (!requestCurrent()) false
+                                else {
+                                    if (decision == Decision.ALLOW_ONCE) remoteCalculatorPeer = remotePeer
+                                    true
+                                }
+                            }
+                            if (deliver) {
+                                output.write(("{\"decision\":\"${decision.name}\"}\n").toByteArray(Charsets.UTF_8))
+                                output.flush()
+                            }
+                        } catch (_: Exception) {
+                            // A closed connection cannot receive an authorization.
+                        } finally {
+                            remoteCalculatorPending.release()
+                            runCatching { sock.close() }
+                        }
+                    }
+                    try {
+                        input.read()
+                    } finally {
+                        alive.set(false)
+                    }
+                    return@thread
+                }
                 val lock = Object()
                 fun send(line: String) {
                     synchronized(lock) {

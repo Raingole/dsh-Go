@@ -68,6 +68,35 @@ class PhonePrompts(
 
     override fun confirm(request: ConfirmRequest): Decision = confirmFor(tasks, null, request)
 
+    /** A remote approval must never borrow the current local conversation's grants. */
+    internal fun confirmRemoteCalculator(
+        peerId: String, alreadyApproved: Boolean, connectionCurrent: () -> Boolean,
+    ): Decision {
+        if (!Regex("[a-zA-Z0-9_-]{1,128}").matches(peerId)) return Decision.UNAVAILABLE
+        if (!enabled() || locked() || !connectionCurrent()) return Decision.UNAVAILABLE
+        if (alreadyApproved) return Decision.ALLOW_ONCE
+        val requestTask = PhoneTasks()
+        val owner = (requestTask.begin() as? PhoneTasks.Begin.Go)?.owner ?: return Decision.UNAVAILABLE
+        return try {
+            val decision = confirmFor(
+                requestTask, null,
+                ConfirmRequest(
+                    sentence = "远程设备 $peerId 请求授权后台计算器输入 7。允许后，本次引擎运行期间该设备可重复执行这项任务，仅返回文字。关闭手机操控可撤销授权。",
+                    appLabel = null, packageName = null, firstInApp = false,
+                    timeoutMs = 20_000, allowRound = false, owner = owner,
+                ),
+            ) { enabled() && connectionCurrent() }
+            when {
+                !enabled() || locked() || !connectionCurrent() -> Decision.STOP
+                decision == Decision.ALLOW_ONCE || decision == Decision.TIMEOUT -> decision
+                else -> Decision.DENY
+            }
+        } finally {
+            stopTask(requestTask)
+            requestTask.endTask()
+        }
+    }
+
     private fun confirmFor(task: PhoneTasks, sessionId: String?, request: ConfirmRequest,
                            enabled: () -> Boolean = this.enabled): Decision {
         if (Looper.myLooper() == Looper.getMainLooper()) return Decision.UNAVAILABLE

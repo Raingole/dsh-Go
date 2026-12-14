@@ -283,7 +283,7 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
         } catch (_: PhoneTaskSessions.CapacityExceeded) {
             PhoneBridge.EndWork(McpServer.error(end.id, -32000, PhoneTaskSessions.CAPACITY_MESSAGE)) {}
         }
-    }, ::prepareSkillRpc)
+    }, ::prepareSkillRpc, prompts::confirmRemoteCalculator)
 
     /** Independent of companion admission: the normal master switch, owner and user gate apply. */
     internal fun newDebugProbeRun(): PhoneProbeRun {
@@ -507,6 +507,7 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
             prefs.edit().putBoolean(K_ENABLED, enabled).apply()
         }
         if (!enabled) {
+            bridge.revokeRemoteCalculator()
             // l10n:keep agent stop reason
             sessions.stopAll("手机操控已关闭")
             retireSkills()

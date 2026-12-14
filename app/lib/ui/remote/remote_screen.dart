@@ -66,12 +66,16 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
 
   void _openConsole() {
     final l10n = context.l10n;
+    final customServer = ref.read(relayServerProvider);
+    final url = customServer == null
+        ? Uri.parse(AppInfo.remoteConsole)
+        : Uri.parse(customServer).replace(path: '/app/remote');
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => WebViewPage(
-          url: Uri.parse(AppInfo.remoteConsole),
+          url: url,
           title: l10n.remoteConsole,
-          subtitle: 'dsh.r2049.cn',
+          subtitle: url.authority,
           allowOpenExternal: true,
           // Android suspends the page in the background and its connection drops.
           reloadAfterBackground: const Duration(seconds: 60),

@@ -95,6 +95,8 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
+          export DSH_REMOTE_HOST_ARCHIVE="$GITHUB_WORKSPACE/tooling/dsh-remote-host.tgz"
+          printf '%s  %s\n' '7d8d0ebe0c32a8f656b1f2b03560fdf3224252f5a049c753258d1597b9089a44' "$DSH_REMOTE_HOST_ARCHIVE" | sha256sum -c -
           command=(bash tooling/build-apk.sh --side --no-companion --no-star --flavor arm64 --build-name 1.9.0)
           log="$RUNNER_TEMP/root-apk-build.log"
           if "${command[@]}" 2>&1 | tee "$log"; then
